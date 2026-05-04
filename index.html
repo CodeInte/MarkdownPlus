@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Markdown Plus - Read & Edit</title>
+    <!-- External Libraries -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/github-markdown-css/5.2.0/github-markdown.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Highlight.js for code syntax highlighting -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+    <!-- Mermaid and KaTeX -->
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex/dist/katex.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/katex/dist/katex.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/katex/dist/contrib/auto-render.min.js"></script>
+    
+    <style>
+        :root {
+            --bg-color: #ffffff;
+            --sidebar-bg: #f6f8fa;
+            --border-color: #d0d7de;
+            --text-color: #24292f;
+            --accent-color: #0969da;
+            --code-bg: #f6f8fa;
+        }
+
+        body.dark-theme {
+            --bg-color: #0d1117;
+            --sidebar-bg: #161b22;
+            --text-color: #c9d1d9;
+            --border-color: #30363d;
+            --accent-color: #58a6ff;
+            --code-bg: #161b22;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            height: 100%;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+            color: var(--text-color);
+            background-color: var(--bg-color);
+            overflow: hidden;
+        }
+
+        .container {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+
+        /* Toolbar */
+        .toolbar {
+            height: 50px;
+            display: flex;
+            align-items: center;
+            padding: 0 20px;
+            background-color: var(--sidebar-bg);
+            border-bottom: 1px solid var(--border-color);
+            justify-content: space-between;
+            z-index: 100;
+        }
+
+        .toolbar-group {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .btn {
+            background: none;
+            border: 1px solid transparent;
+            padding: 5px 10px;
+            border-radius: 6px;
+            cursor: pointer;
+            color: var(--text-color);
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 14px;
+        }
+
+        .btn:hover {
+            background-color: rgba(0,0,0,0.05);
+            border-color: var(--border-color);
+        }
+
+        .btn.primary {
+            background-color: var(--accent-color);
+            color: white;
+        }
+
+        .btn.active {
+            background-color: #eef1f4;
+            border-color: var(--border-color);
+        }
+
+        /* Main Workspace */
+        .workspace {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .pane {
+            flex: 1;
+            height: 100%;
+            overflow-y: auto;
+            padding: 0;
+            box-sizing: border-box;
+            transition: width 0.3s ease;
+        }
+
+        #editor-pane {
+            border-right: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+        }
+
+        #editor {
+            width: 100%;
+            height: 100%;
+            border: none;
+            resize: none;
+            outline: none;
+            padding: 40px;
+            font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+            font-size: 16px;
+            line-height: 1.6;
+            background-color: #fff;
+            box-sizing: border-box;
+            color: #24292f;
+        }
+
+        /* Preview Styling */
+        #preview-pane {
+            background-color: #fff;
+            padding: 40px;
+        }
+
+        .markdown-body {
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 0;
+            color: inherit;
+            background-color: transparent !important;
+        }
+
+        /* Dark Theme Code Snippet Overrides */
+        body.dark-theme .markdown-body pre,
+        body.dark-theme .markdown-body code {
+            background-color: var(--code-bg) !important;
+            color: var(--text-color) !important;
+        }
+
+        body.dark-theme .markdown-body pre code {
+            background-color: transparent !important;
+        }
+
+        body.dark-theme .markdown-body .hljs {
+            background: transparent !important;
+        }
+
+        /* Dark Theme Table Overrides */
+        body.dark-theme .markdown-body table tr {
+            background-color: var(--bg-color);
+            border-top: 1px solid var(--border-color);
+        }
+
+        body.dark-theme .markdown-body table tr:nth-child(2n) {
+            background-color: var(--sidebar-bg);
+        }
+
+        body.dark-theme .markdown-body table th,
+        body.dark-theme .markdown-body table td {
+            border: 1px solid var(--border-color);
+            color: var(--text-color);
+        }
+
+        /* Responsive / View Modes */
+        .workspace.mode-edit #preview-pane { display: none; }
+        .workspace.mode-preview #editor-pane { display: none; }
+        .workspace.mode-split #editor-pane, 
+        .workspace.mode-split #preview-pane { display: block; flex: 1; }
+        .workspace.mode-edit #editor-pane,
+        .workspace.mode-preview #preview-pane { flex: 1; width: 100%; }
+
+        /* Focus Mode Utility */
+        .workspace.mode-read .markdown-body {
+            max-width: 900px;
+            padding: 60px 20px;
+        }
+
+        /* Drop Zone indicator */
+        .drop-zone {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(9, 105, 218, 0.1);
+            border: 2px dashed var(--accent-color);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            pointer-events: none;
+        }
+
+        .drop-zone.active {
+            display: flex;
+        }
+
+        .status-bar {
+            height: 24px;
+            background: var(--sidebar-bg);
+            border-top: 1px solid var(--border-color);
+            font-size: 12px;
+            display: flex;
+            align-items: center;
+            padding: 0 15px;
+            color: #57606a;
+        }
+
+        /* Hide Scrollbar but allow scrolling for cleaner "reading space" */
+        #preview-pane::-webkit-scrollbar {
+            width: 8px;
+        }
+        #preview-pane::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        #preview-pane::-webkit-scrollbar-thumb {
+            background: #d0d7de;
+            border-radius: 10px;
+        }
+
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="toolbar">
+        <div class="toolbar-group">
+            <button class="btn" onclick="openFile()"><i class="fas fa-file-import"></i> Open</button>
+            <button class="btn" onclick="saveFile()"><i class="fas fa-save"></i> Save</button>
+            <button class="btn" onclick="copyToClipboard()"><i class="fas fa-copy"></i> Copy</button>
+            <button class="btn" onclick="exportAsHTML()"><i class="fas fa-code"></i> HTML</button>
+        </div>
+
+        <div class="toolbar-group" id="view-controls">
+            <button class="btn active" data-mode="split" onclick="setMode('split')"><i class="fas fa-columns"></i> Split</button>
+            <button class="btn" data-mode="edit" onclick="setMode('edit')"><i class="fas fa-edit"></i> Edit</button>
+            <button class="btn" data-mode="preview" onclick="setMode('preview')"><i class="fas fa-book-open"></i> Read</button>
+        </div>
+
+        <div class="toolbar-group">
+            <button class="btn" onclick="toggleTheme()"><i class="fas fa-moon"></i></button>
+        </div>
+    </div>
+
+    <div class="workspace mode-split" id="workspace">
+        <div class="pane" id="editor-pane">
+            <textarea id="editor" placeholder="Type your markdown here..." spellcheck="false"></textarea>
+        </div>
+        <div class="pane" id="preview-pane">
+            <div id="preview" class="markdown-body"></div>
+        </div>
+        <div class="drop-zone" id="drop-zone">
+            <h3>Drop Markdown file here</h3>
+        </div>
+    </div>
+
+    <div class="status-bar" id="status-bar">
+        Words: 0 | Lines: 1
+    </div>
+</div>
+
+<input type="file" id="fileInput" style="display: none;" accept=".md,.txt,.markdown">
+
+<script>
+    const editor = document.getElementById('editor');
+    const preview = document.getElementById('preview');
+    const workspace = document.getElementById('workspace');
+    const statusBar = document.getElementById('status-bar');
+    const fileInput = document.getElementById('fileInput');
+    const dropZone = document.getElementById('drop-zone');
+    let currentFilename = 'document';
+
+    // Initialize Marked
+    marked.setOptions({
+        highlight: function(code, lang) {
+            const language = hljs.getLanguage(lang) ? lang : 'plaintext';
+            return hljs.highlight(code, { language }).value;
+        },
+        langPrefix: 'hljs language-',
+        breaks: true,
+        gfm: true
+    });
+
+    // Initialize Mermaid
+    mermaid.initialize({ startOnLoad: false, theme: 'default' });
+
+    // Sync Scrolling
+    let isSyncingLeftScroll = false;
+    let isSyncingRightScroll = false;
+
+    editor.onscroll = function() {
+        if (!isSyncingLeftScroll) {
+            isSyncingRightScroll = true;
+            const percentage = this.scrollTop / (this.scrollHeight - this.offsetHeight);
+            const previewPane = document.getElementById('preview-pane');
+            previewPane.scrollTop = percentage * (previewPane.scrollHeight - previewPane.offsetHeight);
+        }
+        isSyncingLeftScroll = false;
+    };
+
+    document.getElementById('preview-pane').onscroll = function() {
+        if (!isSyncingRightScroll) {
+            isSyncingLeftScroll = true;
+            const percentage = this.scrollTop / (this.scrollHeight - this.offsetHeight);
+            editor.scrollTop = percentage * (editor.scrollHeight - editor.offsetHeight);
+        }
+        isSyncingRightScroll = false;
+    };
+
+    // Render Mermaid
+    async function renderMermaid() {
+        if (window.mermaid && editor.value.includes('```mermaid')) {
+            const mermaidBlocks = preview.querySelectorAll('.language-mermaid');
+            for (let i = 0; i < mermaidBlocks.length; i++) {
+                const block = mermaidBlocks[i];
+                const id = 'mermaid-svg-' + i;
+                const code = block.textContent;
+                try {
+                    const { svg } = await mermaid.render(id, code);
+                    const container = document.createElement('div');
+                    container.className = 'mermaid';
+                    container.innerHTML = svg;
+                    block.parentElement.replaceWith(container);
+                } catch (err) {
+                    console.error('Mermaid render error:', err);
+                }
+            }
+        }
+    }
+
+    // Update Preview
+    async function updatePreview() {
+        const text = editor.value;
+        const html = marked.parse(text);
+        preview.innerHTML = DOMPurify.sanitize(html);
+        
+        // Render LaTeX
+        if (window.renderMathInElement) {
+            renderMathInElement(preview, {
+                delimiters: [
+                    {left: '$$', right: '$$', display: true},
+                    {left: '$', right: '$', display: false},
+                    {left: '\\(', right: '\\)', display: false},
+                    {left: '\\[', right: '\\]', display: true}
+                ],
+                throwOnError: false
+            });
+        }
+
+        // Render Mermaid
+        await renderMermaid();
+
+        // Update Status
+        const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+        const lines = text.split('\n').length;
+        statusBar.textContent = `Words: ${words} | Lines: ${lines}`;
+    }
+
+    editor.addEventListener('input', updatePreview);
+
+    // View Modes
+    function setMode(mode) {
+        workspace.className = 'workspace mode-' + mode;
+        document.querySelectorAll('#view-controls .btn').forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.mode === mode);
+        });
+    }
+
+    // File Operations
+    function openFile() {
+        fileInput.click();
+    }
+
+    fileInput.onchange = e => {
+        const file = e.target.files[0];
+        if (!file) return;
+        readFile(file);
+    };
+
+    function readFile(file) {
+        const reader = new FileReader();
+        reader.onload = e => {
+            editor.value = e.target.result;
+            // Store filename without extension
+            currentFilename = file.name.replace(/\.[^/.]+$/, '');
+            updatePreview();
+        };
+        reader.readAsText(file);
+    }
+
+    function saveFile() {
+        const blob = new Blob([editor.value], { type: 'text/markdown' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'document.md';
+        a.click();
+        URL.revokeObjectURL(url);
+    }
+
+    function copyToClipboard() {
+        navigator.clipboard.writeText(editor.value).then(() => {
+            const btn = event.currentTarget;
+            const originalContent = btn.innerHTML;
+            btn.innerHTML = '<i class="fas fa-check"></i> Copied';
+            setTimeout(() => btn.innerHTML = originalContent, 2000);
+        });
+    }
+
+    // Drag and Drop
+    window.addEventListener('dragover', e => {
+        e.preventDefault();
+        dropZone.classList.add('active');
+    });
+
+    window.addEventListener('dragleave', e => {
+        e.preventDefault();
+        if (e.relatedTarget === null) dropZone.classList.remove('active');
+    });
+
+    window.addEventListener('drop', e => {
+        e.preventDefault();
+        dropZone.classList.remove('active');
+        const file = e.dataTransfer.files[0];
+        if (file && (file.name.endsWith('.md') || file.name.endsWith('.txt'))) {
+            readFile(file);
+        }
+    });
+
+    // Theme Toggle
+    function toggleTheme() {
+        const isDark = document.body.classList.toggle('dark-theme');
+        const icon = document.querySelector('.toolbar-group .btn i.fa-moon, .toolbar-group .btn i.fa-sun');
+        const previewPane = document.getElementById('preview-pane');
+        
+        // Update highlight.js theme link
+        let hlLink = document.querySelector('link[href*="highlight.js"]');
+        if (hlLink) {
+            hlLink.href = isDark 
+                ? 'https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github-dark.min.css'
+                : 'https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css';
+        }
+
+        if (isDark) {
+            editor.style.backgroundColor = '#0d1117';
+            editor.style.color = '#c9d1d9';
+            previewPane.style.backgroundColor = '#0d1117';
+            if (icon) icon.className = 'fas fa-sun';
+        } else {
+            editor.style.backgroundColor = '#ffffff';
+            editor.style.color = '#24292f';
+            previewPane.style.backgroundColor = '#ffffff';
+            if (icon) icon.className = 'fas fa-moon';
+        }
+        
+        // Re-render Mermaid if needed for theme
+        if (window.mermaid) {
+            mermaid.initialize({ startOnLoad: false, theme: isDark ? 'dark' : 'default' });
+            updatePreview();
+        }
+    }
+
+    // HTML Export Function
+    function exportAsHTML() {
+        const filename = currentFilename;
+        
+        // Create a complete HTML document with styles
+        const htmlContent = `<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>${filename}</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/github-markdown-css/5.2.0/github-markdown.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex/dist/katex.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"><\/script>
+    <script src="https://cdn.jsdelivr.net/npm/katex/dist/katex.min.js"><\/script>
+    <script src="https://cdn.jsdelivr.net/npm/katex/dist/contrib/auto-render.min.js"><\/script>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+            background-color: #ffffff;
+            color: #24292f;
+        }
+        .markdown-body {
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        code {
+            background-color: #f6f8fa;
+            padding: 2px 6px;
+            border-radius: 3px;
+        }
+        pre {
+            background-color: #f6f8fa;
+            padding: 16px;
+            border-radius: 6px;
+            overflow-x: auto;
+        }
+    </style>
+</head>
+<body>
+    <div class="markdown-body">
+${preview.innerHTML}
+    </div>
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            document.querySelectorAll('pre code').forEach((block) => {
+                hljs.highlightElement(block);
+            });
+            
+            if (window.renderMathInElement) {
+                renderMathInElement(document.body, {
+                    delimiters: [
+                        {left: '$$', right: '$$', display: true},
+                        {left: '$', right: '$', display: false},
+                        {left: '\\\\(', right: '\\\\)', display: false},
+                        {left: '\\\\[', right: '\\\\]', display: true}
+                    ],
+                    throwOnError: false
+                });
+            }
+        });
+    <\/script>
+</body>
+</html>`;
+
+        // Create and download the HTML file
+        const blob = new Blob([htmlContent], { type: 'text/html' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename + '.html';
+        a.click();
+        URL.revokeObjectURL(url);
+    }
+
+
+
+    // Initial load
+    const welcomeText = `# Welcome to Markdown Viewer
+
+## ✨ Key Features
+- **Live Preview** with GitHub styling
+- **Smart Import/Export** (MD, HTML, PDF)
+- **Mermaid Diagrams** for visual documentation
+- **LaTeX Math Support** for scientific notation
+- **Emoji Support** 😄 👍 🎉
+
+## 💻 Code with Syntax Highlighting
+\`\`\`javascript
+  function renderMarkdown() {
+    const markdown = markdownEditor.value;
+    const html = marked.parse(markdown);
+    const sanitizedHtml = DOMPurify.sanitize(html);
+    markdownPreview.innerHTML = sanitizedHtml;
+    
+    // Syntax highlighting is handled automatically
+    // during the parsing phase by the marked renderer.
+    // Themes are applied instantly via CSS variables.
+  }
+\`\`\`
+
+## 🧮 Mathematical Expressions
+Write complex formulas with LaTeX syntax:
+
+Inline equation: $$E = mc^2$$
+
+Display equations:
+$$\\frac{\\partial f}{\\partial x} = \\lim_{h \\to 0} \\frac{f(x+h) - f(x)}{h}$$
+
+$$\\sum_{i=1}^{n} i^2 = \\frac{n(n+1)(2n+1)}{6}$$
+
+## 📊 Mermaid Diagrams
+Create powerful visualizations directly in markdown:
+
+\`\`\`mermaid
+flowchart LR
+    A[Start] --> B{Is it working?}
+    B -->|Yes| C[Great!]
+    B -->|No| D[Debug]
+    C --> E[Deploy]
+    D --> B
+\`\`\`
+
+### Sequence Diagram Example
+\`\`\`mermaid
+sequenceDiagram
+    User->>Editor: Type markdown
+    Editor->>Preview: Render content
+    User->>Editor: Make changes
+    Editor->>Preview: Update rendering
+    User->>Export: Save as PDF
+\`\`\`
+
+## 📋 Task Management
+- [x] Create responsive layout
+- [x] Implement live preview with GitHub styling
+- [x] Add syntax highlighting for code blocks
+- [x] Support math expressions with LaTeX
+- [x] Enable mermaid diagrams
+
+## 🆚 Feature Comparison
+
+| Feature                  | Markdown Viewer (Ours) | Other Markdown Editors  |
+|:-------------------------|:----------------------:|:-----------------------:|
+| Live Preview             | ✅ GitHub-Styled       | ✅                     |
+| Sync Scrolling           | ✅ Two-way             | 🔄 Partial/None        |
+| Mermaid Support          | ✅                     | ❌/Limited             |
+| LaTeX Math Rendering     | ✅                     | ❌/Limited             |
+
+## 📝 Text Formatting Examples
+
+### Text Formatting
+
+Text can be formatted in various ways for ~~strikethrough~~, **bold**, *italic*, or ***bold italic***.
+
+### Superscript and Subscript
+
+Chemical formulas: H<sub>2</sub>O, CO<sub>2</sub>  
+Mathematical notation: x<sup>2</sup>, e<sup>iπ</sup>
+
+### **Lists**
+
+Create bullet points:
+* Item 1
+* Item 2
+  * Nested item
+    * Nested further
+
+### **Links**
+
+Add a [link](https://github.com) to important resources.
+
+### **Blockquotes**
+
+Quote someone famous:
+> "The best way to predict the future is to invent it." - Alan Kay
+
+---
+
+## 🛡️ Security Note
+
+This is a fully client-side application. Your content never leaves your browser and stays secure on your device.
+`;
+    editor.value = welcomeText;
+    currentFilename = 'sampleDocument';
+    updatePreview();
+
+</script>
+</body>
+</html>
